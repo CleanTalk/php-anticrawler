@@ -1,8 +1,26 @@
 {
     "name": "cleantalk/php-anticrawler",
-    "description": "Simple Anti-Crawler library for PHP websites by CleanTalk",
+    "description": "PHP library to block unwanted crawlers, scrapers and bad bots by User-Agent, IP block lists and allow lists. No captcha, works on any PHP site. Self-hosted alternative to Cloudflare bot management.",
     "type": "library",
     "license": "MIT",
+    "keywords": [
+        "anti-crawler",
+        "crawler",
+        "crawler detect",
+        "bot detection",
+        "bot blocker",
+        "bad bots",
+        "scraper",
+        "anti-scraping",
+        "user-agent",
+        "block list",
+        "ai crawlers",
+        "gptbot",
+        "claudebot",
+        "spam",
+        "cleantalk"
+    ],
+    "homepage": "https://cleantalk.org/help/filter-ua",
     "suggest": {
         "ext-redis": "required when requests_backend is set to keydb"
     },
