@@ -26,33 +26,38 @@ final class CleanTalkAntiCrawler
         $this->pdo = SQLiteManager::initDb(Settings::$dbPath);
     }
 
-    public function badVisitor(): bool
+    public function badVisitor(?RequestInput $input = null): bool
     {
-        if (self::isTestIp()) {
+        $input = $input ?? RequestInput::fromGlobals();
+        if ($input->isTestIp()) {
             return true;
         }
 
+        $ip = $input->ip();
+        $userAgent = $input->userAgent();
+        $acceptLanguage = $input->acceptLanguage();
+        $acceptEncoding = $input->acceptEncoding();
         $request = RequestDto::fromArray([
             'id' => bin2hex(random_bytes(16)),
-            'fingerprint' => self::fingerprint(),
-            'ip' => self::ip(),
-            'ua_name' => self::ua(),
-            'url' => self::url(),
-            'ua_id' => $this->getUaId(self::ua()),
-            'access_language' => $_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? '',
-            'access_encoding' => $_SERVER['HTTP_ACCEPT_ENCODING'] ?? '',
+            'fingerprint' => sha1(implode('|', [$ip, $userAgent, $acceptLanguage, $acceptEncoding])),
+            'ip' => $ip,
+            'ua_name' => $userAgent,
+            'url' => $input->url(),
+            'ua_id' => $this->getUaId($userAgent),
+            'access_language' => $acceptLanguage,
+            'access_encoding' => $acceptEncoding,
         ]);
 
         // Unauthorized check
         if ($this->apiKeyActive(Settings::$apiKey) === false) {
-            $checkResult = $this->checkByCookie($request);
+            $checkResult = $this->checkByCookie($request, $input);
             return ($checkResult->goodRequest === false);
         }
 
         (new SyncManager($this->pdo))->manageSynchronization(Settings::$apiKey);
 
         // Authorized check
-        $checkResult = $this->fullCheck($request);
+        $checkResult = $this->fullCheck($request, $input);
         $this->storeRequest($request, $checkResult);
 
         return ($checkResult->goodRequest === false);
@@ -89,7 +94,7 @@ final class CleanTalkAntiCrawler
         ]);
     }
 
-    private function fullCheck(RequestDto $request): ResultDto
+    private function fullCheck(RequestDto $request, RequestInput $input): ResultDto
     {
         if (($firstCheck = $this->checkByLists($request))->status !== ResultDto::STATUS_UNDEFINED) {
             return $firstCheck;
@@ -99,7 +104,7 @@ final class CleanTalkAntiCrawler
             return $secondCheck;
         }
 
-        return $thirdCheck = $this->checkByCookie($request);
+        return $this->checkByCookie($request, $input);
     }
 
     private function checkByLists(RequestDto $request): ResultDto
@@ -149,7 +154,7 @@ final class CleanTalkAntiCrawler
         throw new Exception('Unexpected data found in user_agents table: ' . json_encode($row));
     }
 
-    private function checkByCookie(RequestDto $request): ResultDto
+    private function checkByCookie(RequestDto $request, RequestInput $input): ResultDto
     {
         $isFirstVisit = $this->saveVisitor($request); // returns `true` if INSERT happened and `false` otherwise
         if ($isFirstVisit) {
@@ -157,7 +162,7 @@ final class CleanTalkAntiCrawler
         }
 
         $this->updateLastSeen($request);
-        return self::cookieFound()
+        return $input->cookiePassed()
             ? ResultDto::fromArray(['good_request' => 1, 'status' => ResultDto::STATUS_BOT_PROTECTION])
             : ResultDto::fromArray(['good_request' => 0, 'status' => ResultDto::STATUS_BOT_PROTECTION]);
     }
@@ -203,51 +208,19 @@ final class CleanTalkAntiCrawler
         ]);
     }
 
-    private static function cookieFound(): bool
-    {
-        return isset($_COOKIE[self::COOKIE]) && $_COOKIE[self::COOKIE] == 1;
-    }
-
-    public function showAccessDeniedScreen(int $status = 403, ?string $templatePath = null): void
-    {
+    public function showAccessDeniedScreen(
+        int $status = 403,
+        ?string $templatePath = null,
+        ?RequestInput $input = null
+    ): void {
+        $input = $input ?? RequestInput::fromGlobals();
         header('content-type: text/html; charset=utf-8', true, $status);
 
         $html = file_get_contents($templatePath ?? __DIR__ . '/cleantalk-anticrawler.html');
-        $html = str_replace(':IP:', htmlspecialchars(self::ip(), ENT_QUOTES, 'UTF-8'), $html);
+        $html = str_replace(':IP:', htmlspecialchars($input->ip(), ENT_QUOTES, 'UTF-8'), $html);
 
         echo $html;
         exit;
-    }
-
-    private static function ip(): string
-    {
-        if (self::isTestIp()) {
-            return '10.10.10.10';
-        }
-        return $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
-    }
-
-    private static function ua(): string
-    {
-        return substr((string)($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 1024);
-    }
-
-    private static function url(): string
-    {
-        $scheme = (
-            (!empty($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https')
-            || (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
-        ) ? 'https' : 'http';
-
-        $host = $_SERVER['HTTP_X_FORWARDED_HOST'] ?? $_SERVER['HTTP_HOST'];
-        $uri  = $_SERVER['REQUEST_URI'];
-
-        return "{$scheme}://{$host}{$uri}";
-    }
-
-    private static function isTestIp(): bool
-    {
-        return ($_REQUEST['sfw_test_ip'] ?? '') === '10.10.10.10';
     }
 
     private function getUaId(string $ua): int
@@ -269,16 +242,6 @@ final class CleanTalkAntiCrawler
         }
 
         return 0;
-    }
-
-    private static function fingerprint(): string
-    {
-        $userIp         = self::ip();
-        $userAgent      = self::ua();
-        $acceptLanguage = $_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? '';
-        $acceptEncoding = $_SERVER['HTTP_ACCEPT_ENCODING'] ?? '';
-
-        return sha1(implode('|', [$userIp, $userAgent, $acceptLanguage, $acceptEncoding]));
     }
 
     private function apiKeyActive(string $apiKey = ''): bool

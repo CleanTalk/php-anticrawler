@@ -4,6 +4,7 @@ namespace Cleantalk\PHPAntiCrawler\Tests;
 
 use Cleantalk\PHPAntiCrawler\CleanTalkAntiCrawler;
 use Cleantalk\PHPAntiCrawler\RequestDto;
+use Cleantalk\PHPAntiCrawler\RequestInput;
 use Cleantalk\PHPAntiCrawler\ResultDto;
 use Cleantalk\PHPAntiCrawler\SQLiteManager;
 use Cleantalk\PHPAntiCrawler\SyncManager;
@@ -93,54 +94,54 @@ class FullCheckTest extends TestCase {
 
         $method = new ReflectionMethod(CleanTalkAntiCrawler::class, 'fullCheck');
         $method->setAccessible(true);
-
+        $input = new RequestInput([], [], []);
 
         // Visitor 1: record found in personal whitelist
         $visitor1 = $visitorsData['request1'];
-        $result1 = $method->invoke($sut, $visitor1);
+        $result1 = $method->invoke($sut, $visitor1, $input);
         $this->assertSame(ResultDto::STATUS_PERSONAL_LIST_MATCH, $result1->status);
         $this->assertSame(true, $result1->goodRequest);
 
         // Visitor 2: record found in personal blacklist
         $visitor2 = $visitorsData['request2'];
-        $result2 = $method->invoke($sut, $visitor2);
+        $result2 = $method->invoke($sut, $visitor2, $input);
         $this->assertSame(ResultDto::STATUS_DB_MATCH, $result2->status);
         $this->assertSame(false, $result2->goodRequest);
 
         // Visitor 3: record found in common whitelist
         $visitor3 = $visitorsData['request3'];
-        $result3 = $method->invoke($sut, $visitor3);
+        $result3 = $method->invoke($sut, $visitor3, $input);
         $this->assertSame(ResultDto::STATUS_PERSONAL_LIST_MATCH, $result3->status);
         $this->assertSame(true, $result3->goodRequest);
 
         // Visitor 4: record found in common blacklist
         $visitor4 = $visitorsData['request4'];
-        $result4 = $method->invoke($sut, $visitor4);
+        $result4 = $method->invoke($sut, $visitor4, $input);
         $this->assertSame(ResultDto::STATUS_DB_MATCH, $result4->status);
         $this->assertSame(false, $result4->goodRequest);
 
         // Visitor 5: User-agent found in good agents list
         $visitor5 = $visitorsData['request5'];
-        $result5 = $method->invoke($sut, $visitor5);
+        $result5 = $method->invoke($sut, $visitor5, $input);
         $this->assertSame(ResultDto::STATUS_BOT_PROTECTION, $result5->status);
         $this->assertSame(true, $result5->goodRequest);
 
         // Visitor 6: JS check failed
         $visitor6 = $visitorsData['request6'];
-        $result6 = $method->invoke($sut, $visitor6);
+        $result6 = $method->invoke($sut, $visitor6, $input);
         $this->assertSame(ResultDto::STATUS_BOT_PROTECTION, $result6->status);
         $this->assertSame(false, $result6->goodRequest);
 
         // Visitor 7: JS check passed
-        $_COOKIE[CleanTalkAntiCrawler::COOKIE] = 1;
+        $passedInput = new RequestInput([], [CleanTalkAntiCrawler::COOKIE => 1], []);
         $visitor7 = $visitorsData['request7'];
-        $result7 = $method->invoke($sut, $visitor7);
+        $result7 = $method->invoke($sut, $visitor7, $passedInput);
         $this->assertSame(ResultDto::STATUS_BOT_PROTECTION, $result7->status);
         $this->assertSame(true, $result7->goodRequest);
 
         // Visitor 8: first visit ever
         $visitor8 = $visitorsData['request8'];
-        $result8 = $method->invoke($sut, $visitor8);
+        $result8 = $method->invoke($sut, $visitor8, $input);
         $this->assertSame(ResultDto::STATUS_DB_MATCH, $result8->status);
         $this->assertSame(true, $result8->goodRequest);
     }
