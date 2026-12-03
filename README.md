@@ -22,6 +22,8 @@ The User-Agent database already includes the major AI crawlers, so the library b
 
 **Installation**
 
+Requires PHP 7.4 or later and the `pdo_sqlite` extension.
+
 `composer require cleantalk/php-anticrawler`
 
 **Quick start**
@@ -29,7 +31,7 @@ The User-Agent database already includes the major AI crawlers, so the library b
 
 2) Add this to your webpage:
 ```
-<script src="/path/to/your/public/files/cleantalk-anticrawler.js">
+<script src="/path/to/your/public/files/cleantalk-anticrawler.js"></script>
 ```
 
 3) Add this to your PHP page logic:
@@ -40,8 +42,7 @@ The User-Agent database already includes the major AI crawlers, so the library b
 
     $ac = new CleanTalkAntiCrawler([]);
     if ($ac->badVisitor()) {
-        $ac->showAccessDeniedScreen(); // or implement your custom behavior
-        exit;
+        $ac->showAccessDeniedScreen();
     }
 ```
 
@@ -66,6 +67,31 @@ The library integrates with the CleanTalk database and can use its allow lists, 
 4) Ensure that your CleanTalk Anti-Spam license is active (trial or paid).
 
 With these settings in place, the library will use CleanTalk lists and User-Agent data to make filtering more precise. You can also manage your personal allow/block lists in the website interface. Visitors' data will be sent to your CleanTalk account.
+
+**Using a framework request (phpBB example)**
+
+Since 1.1.0, you can pass a `RequestInput` with server variables, cookies, and request parameters. The Quick start uses PHP superglobals by default. phpBB disables direct superglobal access, so get the three arrays from its request object.
+
+Run the check after phpBB initializes `$request` and before it sends a response. If the library was installed separately from phpBB, load the Composer autoloader from the library's installation directory first.
+
+```php
+use Cleantalk\PHPAntiCrawler\CleanTalkAntiCrawler;
+use Cleantalk\PHPAntiCrawler\RequestInput;
+use phpbb\request\request_interface;
+
+$input = new RequestInput(
+    $request->get_super_global(request_interface::SERVER),
+    $request->get_super_global(request_interface::COOKIE),
+    $request->get_super_global(request_interface::REQUEST)
+);
+
+$ac = new CleanTalkAntiCrawler([]);
+if ($ac->badVisitor($input)) {
+    $ac->showAccessDeniedScreen(403, null, $input);
+}
+```
+
+Pass the same `RequestInput` to both calls. Include `cleantalk-anticrawler.js` on protected pages as shown in the Quick start so browsers can set the verification cookie.
 
 **Settings**
 
